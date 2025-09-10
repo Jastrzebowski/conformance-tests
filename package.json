@@ -1,6 +1,6 @@
 {
   "name": "@cel-js/conformance-tests",
-  "version": "0.1.0",
+  "version": "0.24.0",
   "description": "CEL conformance tests in JSON format, generated from google/cel-spec",
   "keywords": [
     "cel",
@@ -15,7 +15,7 @@
     "directory": "packages/cel-conformance-tests"
   },
   "license": "MIT",
-  "author": "Adam Tkaczyk",
+  "author": "Karol Jastrzębowski",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -33,6 +33,10 @@
     "build": "./scripts/build.sh",
     "clean": "rm -rf ./dist",
     "sync": "git submodule update --remote vendor/cel-spec",
+    "sync:tag": "cd vendor/cel-spec && git fetch --tags && git checkout tags/$(git tag --sort=-version:refname | head -1)",
+    "sync:latest": "cd vendor/cel-spec && git checkout master && git pull origin master",
+    "cel:version": "cd vendor/cel-spec && git describe --exact-match --tags HEAD 2>/dev/null || git rev-parse --short HEAD",
+    "cel:tags": "cd vendor/cel-spec && git tag --sort=-version:refname | head -10",
     "type-check": "tsc --noEmit -p tsconfig.json",
     "prepack": "pnpm run build",
     "postinstall": "git submodule update --init --recursive"

@@ -54,7 +54,7 @@ export interface ConformanceTestSection {
   description?: string;
   
   /** Tests in this section */
-  tests: ConformanceTest[];
+  test: ConformanceTest[];
 }
 
 export interface ConformanceTestSuite {
@@ -65,7 +65,7 @@ export interface ConformanceTestSuite {
   description?: string;
   
   /** Test sections */
-  sections: ConformanceTestSection[];
+  section: ConformanceTestSection[];
   
   /** CEL spec version this was generated from */
   celSpecVersion: string;

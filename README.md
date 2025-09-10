@@ -205,12 +205,39 @@ pnpm install
 # Update cel-spec to latest and build
 pnpm build
 
-# Just update cel-spec submodule
+# Just update cel-spec submodule (respects current tag/branch)
 pnpm sync
 
 # Type check
 pnpm type-check
 ```
+
+### CEL Spec Version Management
+
+The package automatically synchronizes its version with the CEL spec version when building from a tagged release.
+
+```bash
+# Check current CEL spec version (tag or commit)
+pnpm cel:version
+
+# List available CEL spec tags
+pnpm cel:tags
+
+# Switch to latest stable tag (and rebuild to sync package version)
+pnpm sync:tag && pnpm build
+
+# Switch to master branch (latest development)
+pnpm sync:latest
+
+# Switch to specific tag manually (and rebuild to sync package version)
+cd vendor/cel-spec && git checkout tags/v0.23.0
+cd ../.. && pnpm build
+```
+
+**Automatic Version Synchronization:**
+- When building from a CEL spec tag (e.g., `v0.24.0`), the package version automatically becomes `0.24.0`
+- When building from a branch or commit, the package version remains unchanged
+- The build process updates both `package.json` and the metadata to stay in sync
 
 ### Requirements
 

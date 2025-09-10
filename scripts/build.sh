@@ -21,14 +21,31 @@ if [ ! -d "$CEL_SPEC_PATH" ]; then
     exit 1
 fi
 
-# Update submodule to latest
+# Update submodule (respects pinned tag/branch)
 echo "🔄 Updating cel-spec submodule..."
 cd "$CEL_SPEC_PATH"
-git fetch origin
-git checkout origin/master
+git fetch --tags origin
+
+# Check if we're on a tag
+if git describe --exact-match --tags HEAD >/dev/null 2>&1; then
+    CEL_TAG=$(git describe --exact-match --tags HEAD)
+    echo "   📌 Using pinned tag: $CEL_TAG"
+    CEL_VERSION="$CEL_TAG"
+else
+    # We're on a branch, update it
+    CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
+    if [ "$CURRENT_BRANCH" != "HEAD" ]; then
+        git pull origin "$CURRENT_BRANCH"
+        echo "   🌿 Updated branch: $CURRENT_BRANCH"
+    else
+        echo "   ⚠️  Detached HEAD state, using current commit"
+    fi
+    CEL_VERSION=$(git rev-parse --short HEAD)
+fi
+
 CEL_COMMIT=$(git rev-parse HEAD)
 CEL_SHORT_COMMIT=$(git rev-parse --short HEAD)
-echo "   ✅ Updated to commit: $CEL_SHORT_COMMIT"
+echo "   ✅ CEL spec version: ${CEL_VERSION:-$CEL_SHORT_COMMIT}"
 
 # Check for protoc
 if ! command -v protoc &> /dev/null; then
@@ -72,28 +89,48 @@ echo "🔄 Converting textproto files to JSON..."
 cd "$SCRIPT_DIR"
 python3 convert_textproto.py "$CEL_SPEC_PATH/tests/simple/testdata/" --batch -o "$DIST_PATH/tests/"
 
+# Update package.json version to match CEL spec version
+echo "🔄 Updating package version to match CEL spec..."
+PACKAGE_JSON="$PROJECT_ROOT/package.json"
+if [[ "$CEL_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    # Extract version without 'v' prefix for npm semver compatibility
+    NPM_VERSION="${CEL_VERSION#v}"
+    echo "   📋 Setting package version to: $NPM_VERSION (from CEL spec $CEL_VERSION)"
+    
+    # Update package.json version
+    if command -v jq &> /dev/null; then
+        jq --arg version "$NPM_VERSION" '.version = $version' "$PACKAGE_JSON" > "${PACKAGE_JSON}.tmp" && mv "${PACKAGE_JSON}.tmp" "$PACKAGE_JSON"
+    else
+        # Fallback to sed if jq not available
+        sed -i.bak "s/\"version\": \"[^\"]*\"/\"version\": \"$NPM_VERSION\"/" "$PACKAGE_JSON" && rm "${PACKAGE_JSON}.bak"
+    fi
+else
+    echo "   ⚠️  CEL spec not on a semantic version tag, keeping current package version"
+fi
+
 # Generate metadata
 echo "📝 Generating metadata..."
-PACKAGE_VERSION=$(node -p "require('$PROJECT_ROOT/package.json').version")
+PACKAGE_VERSION=$(jq -r '.version' "$PACKAGE_JSON")
 GENERATED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+TOTAL_TESTS=$(find "$DIST_PATH/tests" -name "*.json" -exec jq -r 'if .section then [.section[].test | length] | add else 0 end' {} + | awk '{sum += $1} END {print sum}')
+TOTAL_SUITES=$(find "$DIST_PATH/tests" -name "*.json" | wc -l | tr -d ' ')
+SUITE_NAMES=$(find "$DIST_PATH/tests" -name "*.json" -exec basename {} .json \; | sort | jq -R . | jq -s .)
 
 cat > "$DIST_PATH/metadata.json" << EOF
 {
-  "celSpecVersion": "$CEL_SHORT_COMMIT",
+  "celSpecVersion": "${CEL_VERSION:-$CEL_SHORT_COMMIT}",
   "celSpecCommit": "$CEL_COMMIT",
   "celSpecUrl": "https://github.com/google/cel-spec/commit/$CEL_COMMIT",
   "generatedAt": "$GENERATED_AT",
   "packageVersion": "$PACKAGE_VERSION",
-  "totalTests": $(find "$DIST_PATH/tests" -name "*.json" -exec jq -r 'if .section then [.section[].test | length] | add else 0 end' {} + | awk '{sum += $1} END {print sum}'),
-  "totalSuites": $(find "$DIST_PATH/tests" -name "*.json" | wc -l | tr -d ' ')
+  "totalTests": $TOTAL_TESTS,
+  "totalSuites": $TOTAL_SUITES,
+  "suites": $SUITE_NAMES
 }
 EOF
 
-# Copy index.js and types
-echo "📦 Copying package files..."
-cp "$PROJECT_ROOT/src/index.ts" "$DIST_PATH/index.ts"
-
-# Build TypeScript
+# Build TypeScript directly (no intermediate copying)
 echo "🔨 Building TypeScript..."
 cd "$PROJECT_ROOT"
 npx tsc --project tsconfig.json --outDir "$DIST_PATH" --rootDir src

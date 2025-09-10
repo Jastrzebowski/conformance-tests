@@ -17,7 +17,7 @@ export type {
 } from './types/index.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const DIST_DIR = join(__dirname, '..');
+const DIST_DIR = __dirname; // We're already in the dist directory
 const TESTS_DIR = join(DIST_DIR, 'tests');
 
 /**
@@ -94,8 +94,8 @@ export async function getAllTests(): Promise<any[]> {
   const tests = [];
   
   for (const suite of suites) {
-    for (const section of suite.sections) {
-      for (const test of section.tests) {
+    for (const section of suite.section) {
+      for (const test of section.test) {
         tests.push({
           ...test,
           suite: suite.name,
@@ -115,8 +115,8 @@ export async function getTestsByCategory(category: string): Promise<any[]> {
   const suite = await getTestSuite(category);
   const tests = [];
   
-  for (const section of suite.sections) {
-    for (const test of section.tests) {
+  for (const section of suite.section) {
+    for (const test of section.test) {
       tests.push({
         ...test,
         suite: suite.name,
