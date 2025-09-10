@@ -1,0 +1,3 @@
+[submodule "vendor/cel-spec"]
+	path = vendor/cel-spec
+	url = https://github.com/google/cel-spec.git

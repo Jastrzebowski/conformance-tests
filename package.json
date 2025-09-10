@@ -30,13 +30,12 @@
     "dist"
   ],
   "scripts": {
-    "build": "pnpm run clean && pnpm run generate && tsc",
+    "build": "./scripts/build.sh",
     "clean": "rm -rf ./dist",
-    "generate": "tsx src/generator/build.ts",
-    "sync": "tsx src/generator/sync.ts",
+    "sync": "git submodule update --remote vendor/cel-spec",
     "type-check": "tsc --noEmit -p tsconfig.json",
     "prepack": "pnpm run build",
-    "dev": "tsx --watch src/generator/build.ts"
+    "postinstall": "git submodule update --init --recursive"
   },
   "dependencies": {},
   "devDependencies": {

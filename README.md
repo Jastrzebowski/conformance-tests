@@ -178,19 +178,47 @@ The package includes tests for all major CEL features:
 
 ## Development
 
-This package is automatically generated from the official CEL specification. The generation process:
+This package is automatically generated from the official CEL specification using a Git submodule. The generation process:
 
-1. Fetches the latest CEL spec test files from GitHub
-2. Parses the textproto format
-3. Transforms into clean JSON structure
-4. Generates TypeScript definitions
+1. Uses CEL spec as a Git submodule for version tracking
+2. Generates Python protobuf classes using `protoc`
+3. Converts textproto files to JSON using Python protobuf libraries
+4. Builds TypeScript definitions and package exports
 
-To regenerate (for maintainers):
+### Setup for Development
 
 ```bash
-pnpm generate  # Generate test data
-pnpm build     # Build the package
+# Clone with submodules
+git clone --recurse-submodules https://github.com/your-org/cel-conformance-tests.git
+cd cel-conformance-tests
+
+# Or if already cloned
+git submodule update --init --recursive
+
+# Install dependencies
+pnpm install
 ```
+
+### Building
+
+```bash
+# Update cel-spec to latest and build
+pnpm build
+
+# Just update cel-spec submodule
+pnpm sync
+
+# Type check
+pnpm type-check
+```
+
+### Requirements
+
+- **Node.js** 18+ 
+- **Python 3.8+** with `protobuf` package (`pip install protobuf`)
+- **protoc** (Protocol Buffers compiler)
+  - macOS: `brew install protobuf`
+  - Ubuntu: `apt-get install protobuf-compiler`
 
 ## License
 
