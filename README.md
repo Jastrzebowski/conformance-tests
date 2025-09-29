@@ -185,6 +185,54 @@ This package is automatically generated from the official CEL specification usin
 3. Converts textproto files to JSON using Python protobuf libraries
 4. Builds TypeScript definitions and package exports
 
+### CI/CD Pipeline
+
+The project includes automated GitHub Actions workflows:
+
+#### PR Check Workflow (`.github/workflows/pr-check.yml`)
+- **Triggered on**: Pull requests and pushes to main branch
+- **Purpose**: Validate that code generation works correctly
+- **Steps**:
+  - Checks out code with submodules
+  - Sets up Node.js 18 and pnpm
+  - Builds Docker image for Python/protoc dependencies
+  - Runs the full build process
+  - Verifies all build artifacts are generated
+  - Ensures no tracked files are modified during build
+  - Runs type checking
+
+#### NPM Publish Workflow (`.github/workflows/publish.yml`)
+- **Triggered on**: New tags pushed to main (format: `v*`)
+- **Purpose**: Automatically publish new versions to NPM
+- **Steps**:
+  - Validates tag version matches package.json
+  - Builds the complete package
+  - Verifies build quality and test coverage
+  - Creates GitHub release with build statistics
+  - Publishes to NPM with provenance
+  - Verifies successful publication
+
+#### Publishing a New Version
+To publish a new version:
+
+1. **Update CEL spec version** (if needed):
+   ```bash
+   pnpm sync:tag  # Switch to latest CEL spec tag
+   pnpm build     # This updates package.json version to match CEL spec
+   ```
+
+2. **Create and push a tag**:
+   ```bash
+   git add package.json  # If version was updated
+   git commit -m "Update to CEL spec vX.Y.Z"
+   git tag v0.24.0  # Use version from package.json
+   git push origin main --tags
+   ```
+
+3. **Monitor the workflow**: The GitHub Action will automatically build and publish to NPM.
+
+**Note**: The package version automatically syncs with CEL spec tags during build. If building from a CEL spec tag (e.g., `v0.24.0`), the package version becomes `0.24.0`.
+
 ### Setup for Development
 
 ```bash

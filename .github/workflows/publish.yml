@@ -1,0 +1,175 @@
+name: Publish to NPM
+# Triggers: New tags pushed (format: v*)
+# Purpose: Automatically publishes to NPM
+# Key Features:
+# - Version validation (tag must match package.json)
+# - Build quality verification
+# - Automatic GitHub release creation with statistics
+# - NPM publishing with provenance for security
+# - Post-publish verification
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # for npm provenance
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      with:
+        submodules: recursive
+        fetch-depth: 0
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '18'
+        registry-url: 'https://registry.npmjs.org'
+
+    - name: Setup pnpm
+      uses: pnpm/action-setup@v4
+      with:
+        version: latest
+
+    - name: Get pnpm store directory
+      shell: bash
+      run: echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+
+    - name: Setup pnpm cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ env.STORE_PATH }}
+        key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+        restore-keys: |
+          ${{ runner.os }}-pnpm-store-
+
+    - name: Install dependencies
+      run: pnpm install --frozen-lockfile
+
+    - name: Extract version from tag
+      id: extract_version
+      run: |
+        TAG_NAME=${GITHUB_REF#refs/tags/}
+        VERSION=${TAG_NAME#v}
+        echo "tag_name=$TAG_NAME" >> $GITHUB_OUTPUT
+        echo "version=$VERSION" >> $GITHUB_OUTPUT
+        echo "Extracted version: $VERSION from tag: $TAG_NAME"
+
+    - name: Build Docker image
+      run: pnpm docker:build
+
+    - name: Build package
+      run: pnpm build
+
+    - name: Verify package version matches tag
+      run: |
+        PACKAGE_VERSION=$(jq -r '.version' package.json)
+        TAG_VERSION="${{ steps.extract_version.outputs.version }}"
+        
+        echo "Package version: $PACKAGE_VERSION"
+        echo "Tag version: $TAG_VERSION"
+        
+        if [ "$PACKAGE_VERSION" != "$TAG_VERSION" ]; then
+          echo "❌ Package version ($PACKAGE_VERSION) does not match tag version ($TAG_VERSION)"
+          echo "The build process should have updated package.json to match the CEL spec version"
+          echo "Please ensure the tag matches the CEL spec version being used"
+          exit 1
+        fi
+        
+        echo "✅ Package version matches tag version"
+
+    - name: Verify build quality
+      run: |
+        echo "🔍 Verifying build quality..."
+        
+        # Check required files exist
+        required_files=("dist/index.js" "dist/index.d.ts" "dist/metadata.json")
+        for file in "${required_files[@]}"; do
+          if [ ! -f "$file" ]; then
+            echo "❌ Required file missing: $file"
+            exit 1
+          fi
+        done
+        
+        # Check test files
+        test_count=$(find dist/tests -name "*.json" | wc -l)
+        if [ "$test_count" -eq 0 ]; then
+          echo "❌ No test files found in dist/tests"
+          exit 1
+        fi
+        
+        # Verify metadata
+        total_tests=$(jq -r '.totalTests' dist/metadata.json)
+        cel_version=$(jq -r '.celSpecVersion' dist/metadata.json)
+        
+        echo "📊 Build Quality Check:"
+        echo "   CEL Spec Version: $cel_version"
+        echo "   Test Suites: $test_count"
+        echo "   Total Tests: $total_tests"
+        
+        if [ "$total_tests" -eq 0 ]; then
+          echo "❌ No tests found"
+          exit 1
+        fi
+        
+        echo "✅ Build quality verification passed"
+
+    - name: Create GitHub Release
+      uses: actions/create-release@v1
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        tag_name: ${{ steps.extract_version.outputs.tag_name }}
+        release_name: Release ${{ steps.extract_version.outputs.tag_name }}
+        body: |
+          ## CEL Conformance Tests ${{ steps.extract_version.outputs.version }}
+          
+          Generated from CEL Specification version: `$(jq -r '.celSpecVersion' dist/metadata.json)`
+          
+          ### 📊 Test Statistics
+          - **Total Test Suites**: $(jq -r '.totalSuites' dist/metadata.json)
+          - **Total Tests**: $(jq -r '.totalTests' dist/metadata.json)
+          
+          ### 🔗 Links
+          - [CEL Spec Commit]($(jq -r '.celSpecUrl' dist/metadata.json))
+          - [NPM Package](https://www.npmjs.com/package/@cel-js/conformance-tests)
+          
+          ### 📦 Installation
+          ```bash
+          npm install @cel-js/conformance-tests@${{ steps.extract_version.outputs.version }}
+          # or
+          pnpm add @cel-js/conformance-tests@${{ steps.extract_version.outputs.version }}
+          ```
+        draft: false
+        prerelease: false
+
+    - name: Publish to NPM
+      run: pnpm publish --access public --provenance
+      env:
+        NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+    - name: Post-publish verification
+      run: |
+        echo "🔍 Verifying NPM publication..."
+        
+        # Wait a moment for NPM to update
+        sleep 10
+        
+        # Check if the version is available on NPM
+        PACKAGE_NAME="@cel-js/conformance-tests"
+        VERSION="${{ steps.extract_version.outputs.version }}"
+        
+        if npm view "$PACKAGE_NAME@$VERSION" version >/dev/null 2>&1; then
+          echo "✅ Package $PACKAGE_NAME@$VERSION successfully published to NPM"
+          echo "🔗 Available at: https://www.npmjs.com/package/$PACKAGE_NAME/v/$VERSION"
+        else
+          echo "❌ Package verification failed - may take a few minutes to be available"
+          echo "ℹ️  Check manually at: https://www.npmjs.com/package/$PACKAGE_NAME"
+        fi

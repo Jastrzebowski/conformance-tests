@@ -1,0 +1,111 @@
+name: PR Check
+# Triggers: Pull requests and pushes to main
+# Purpose: Validates that the build process works correctly
+# Key Features:
+# - Checks that all artifacts are generated
+# - Ensures no tracked files are modified during build
+# - Type checking validation
+# - Comprehensive build quality verification
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+
+jobs:
+  build-check:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      with:
+        submodules: recursive
+        fetch-depth: 0
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '18'
+
+    - name: Setup pnpm
+      uses: pnpm/action-setup@v4
+      with:
+        version: latest
+
+    - name: Get pnpm store directory
+      shell: bash
+      run: echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+
+    - name: Setup pnpm cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ env.STORE_PATH }}
+        key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+        restore-keys: |
+          ${{ runner.os }}-pnpm-store-
+
+    - name: Install dependencies
+      run: pnpm install --frozen-lockfile
+
+    - name: Build Docker image
+      run: pnpm docker:build
+
+    - name: Run build process
+      run: pnpm build
+
+    - name: Type check
+      run: pnpm type-check
+
+    - name: Verify build artifacts
+      run: |
+        echo "Checking build artifacts..."
+        if [ ! -d "dist" ]; then
+          echo "❌ dist directory not found"
+          exit 1
+        fi
+        
+        if [ ! -f "dist/metadata.json" ]; then
+          echo "❌ metadata.json not found"
+          exit 1
+        fi
+        
+        if [ ! -d "dist/tests" ]; then
+          echo "❌ tests directory not found"
+          exit 1
+        fi
+        
+        # Count test files
+        test_files=$(find dist/tests -name "*.json" | wc -l)
+        echo "✅ Found $test_files test suite files"
+        
+        # Check metadata
+        total_tests=$(jq -r '.totalTests' dist/metadata.json)
+        total_suites=$(jq -r '.totalSuites' dist/metadata.json)
+        cel_version=$(jq -r '.celSpecVersion' dist/metadata.json)
+        
+        echo "📊 Build Summary:"
+        echo "   CEL Spec Version: $cel_version"
+        echo "   Total Suites: $total_suites"
+        echo "   Total Tests: $total_tests"
+        
+        if [ "$total_tests" -eq 0 ]; then
+          echo "❌ No tests found in build output"
+          exit 1
+        fi
+        
+        echo "✅ Build verification passed"
+
+    - name: Check for uncommitted changes
+      run: |
+        echo "Checking for uncommitted changes in tracked files..."
+        if ! git diff --exit-code --name-only; then
+          echo "❌ Found uncommitted changes after build:"
+          git diff --name-only
+          echo ""
+          echo "The build process should not modify tracked files."
+          echo "If these changes are expected, please commit them."
+          exit 1
+        fi
+        echo "✅ No uncommitted changes detected"
