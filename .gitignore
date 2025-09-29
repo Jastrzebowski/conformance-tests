@@ -6,6 +6,9 @@ node_modules/
 # Production builds
 dist/
 
+# Generated Python protobuf classes (temporary build artifacts)
+python_gen/
+
 # Environment
 .env
 .env.local

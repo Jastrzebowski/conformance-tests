@@ -4,15 +4,13 @@
   "description": "CEL conformance tests in JSON format, generated from google/cel-spec",
   "keywords": [
     "cel",
-    "conformance",
-    "tests",
+    "conformance tests",
     "common-expression-language"
   ],
-  "homepage": "https://github.com/ChromeGG/cel-js",
+  "homepage": "https://github.com/Jastrzebowski/conformance-tests",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ChromeGG/cel-js.git",
-    "directory": "packages/cel-conformance-tests"
+    "url": "git+https://github.com/Jastrzebowski/conformance-tests"
   },
   "license": "MIT",
   "author": "Karol Jastrzębowski",
@@ -31,12 +29,15 @@
   ],
   "scripts": {
     "build": "./scripts/build.sh",
+    "build:docker": "docker build -t cel-conformance-builder:latest . && ./scripts/build.sh",
     "clean": "rm -rf ./dist",
     "sync": "git submodule update --remote vendor/cel-spec",
     "sync:tag": "cd vendor/cel-spec && git fetch --tags && git checkout tags/$(git tag --sort=-version:refname | head -1)",
     "sync:latest": "cd vendor/cel-spec && git checkout master && git pull origin master",
     "cel:version": "cd vendor/cel-spec && git describe --exact-match --tags HEAD 2>/dev/null || git rev-parse --short HEAD",
     "cel:tags": "cd vendor/cel-spec && git tag --sort=-version:refname | head -10",
+    "docker:build": "docker build -t cel-conformance-builder:latest .",
+    "docker:test": "docker run --rm cel-conformance-builder:latest",
     "type-check": "tsc --noEmit -p tsconfig.json",
     "prepack": "pnpm run build",
     "postinstall": "git submodule update --init --recursive"

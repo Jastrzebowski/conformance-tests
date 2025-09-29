@@ -1,4 +1,4 @@
-# @cel-js/conformance-tests
+#  JSON - CEL conformance-tests
 
 CEL conformance tests in JSON format, automatically generated from the official [google/cel-spec](https://github.com/google/cel-spec) repository.
 
@@ -241,15 +241,25 @@ cd ../.. && pnpm build
 
 ### Requirements
 
-- **Node.js** 18+ 
-- **Python 3.8+** with `protobuf` package (`pip install protobuf`)
-- **protoc** (Protocol Buffers compiler)
-  - macOS: `brew install protobuf`
-  - Ubuntu: `apt-get install protobuf-compiler`
+- **Docker** - Handles all Python/protoc dependencies automatically
+- **Node.js** 18+ - For TypeScript compilation and package management
+
+### Docker Setup
+
+```bash
+# Build the Docker image (one-time setup)
+pnpm docker:build
+
+# Build using Docker (automatically uses container if available)
+pnpm build
+
+# Test Docker image
+pnpm docker:test
+```
 
 ## License
 
-MIT - See LICENSE file for details.
+MIT - See [LICENSE](/LICENSE) file for details.
 
 ## Contributing
 

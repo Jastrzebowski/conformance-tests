@@ -1,0 +1,7 @@
+node_modules/
+dist/
+python_gen/
+temp/
+.git/
+*.log
+.DS_Store

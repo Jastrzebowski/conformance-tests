@@ -1,0 +1,53 @@
+version: '3.8'
+
+services:
+  builder:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: cel-conformance-builder:latest
+    volumes:
+      - .:/workspace
+    working_dir: /workspace
+    environment:
+      - PYTHONPATH=/workspace
+    command: python3 --version
+
+  # Service for running the conversion
+  convert:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: cel-conformance-builder:latest
+    volumes:
+      - .:/workspace
+    working_dir: /workspace
+    environment:
+      - PYTHONPATH=/workspace
+    command: >
+      python3 scripts/convert_textproto.py 
+      vendor/cel-spec/tests/simple/testdata/ 
+      --batch 
+      -o dist/tests/
+
+  # Service for generating protobuf classes
+  protogen:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: cel-conformance-builder:latest
+    volumes:
+      - .:/workspace
+    working_dir: /workspace
+    environment:
+      - PYTHONPATH=/workspace
+    command: >
+      sh -c "
+      mkdir -p python_gen &&
+      protoc --python_out=python_gen 
+      -I vendor/cel-spec/proto/cel/expr 
+      -I vendor/cel-spec/proto/google/api 
+      -I vendor/cel-spec/proto/google/protobuf 
+      vendor/cel-spec/proto/cel/expr/*.proto
+      vendor/cel-spec/proto/cel/expr/conformance/*.proto
+      "

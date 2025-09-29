@@ -47,25 +47,22 @@ CEL_COMMIT=$(git rev-parse HEAD)
 CEL_SHORT_COMMIT=$(git rev-parse --short HEAD)
 echo "   ✅ CEL spec version: ${CEL_VERSION:-$CEL_SHORT_COMMIT}"
 
-# Check for protoc
-if ! command -v protoc &> /dev/null; then
-    echo "❌ protoc not found. Please install Protocol Buffers compiler."
-    echo "   macOS: brew install protobuf"
-    echo "   Ubuntu: apt-get install protobuf-compiler"
+# Check for Docker
+if ! command -v docker &> /dev/null; then
+    echo "❌ Docker not found. Please install Docker."
+    echo "   Visit: https://docs.docker.com/get-docker/"
     exit 1
 fi
 
-# Check for Python protobuf
-echo "🐍 Checking Python dependencies..."
-python3 -c "
-try:
-    from google.protobuf import text_format, json_format
-    print('   ✅ Python protobuf available')
-except ImportError:
-    print('   ❌ Python protobuf not found')
-    print('   Run: pip install protobuf')
-    exit(1)
-" || exit 1
+# Check for cel-conformance-builder image
+if ! docker images -q cel-conformance-builder:latest &> /dev/null; then
+    echo "❌ cel-conformance-builder Docker image not found"
+    echo "   Build with: pnpm docker:build"
+    echo "   Or: docker build -t cel-conformance-builder:latest ."
+    exit 1
+fi
+
+echo "🐳 Using Docker container for Python/protoc dependencies"
 
 # Clean and create directories
 echo "🧹 Cleaning build directories..."
@@ -74,20 +71,13 @@ mkdir -p "$PYTHON_GEN_PATH" "$DIST_PATH/tests"
 
 # Generate Python protobuf classes
 echo "⚙️  Generating Python protobuf classes..."
-cd "$CEL_SPEC_PATH"
-protoc --python_out="$PYTHON_GEN_PATH" --proto_path=proto \
-  proto/cel/expr/conformance/test/simple.proto \
-  proto/cel/expr/conformance/proto2/test_all_types.proto \
-  proto/cel/expr/conformance/proto3/test_all_types.proto \
-  proto/cel/expr/conformance/proto2/test_all_types_extensions.proto \
-  proto/cel/expr/*.proto
+docker run --rm -v "$PROJECT_ROOT:/workspace" -w /workspace cel-conformance-builder:latest sh -c "cd vendor/cel-spec && mkdir -p /workspace/python_gen && protoc --python_out=/workspace/python_gen --proto_path=proto proto/cel/expr/conformance/test/simple.proto proto/cel/expr/conformance/proto2/test_all_types.proto proto/cel/expr/conformance/proto3/test_all_types.proto proto/cel/expr/conformance/proto2/test_all_types_extensions.proto proto/cel/expr/*.proto"
 
 echo "   ✅ Generated Python classes"
 
 # Convert textproto files to JSON
 echo "🔄 Converting textproto files to JSON..."
-cd "$SCRIPT_DIR"
-python3 convert_textproto.py "$CEL_SPEC_PATH/tests/simple/testdata/" --batch -o "$DIST_PATH/tests/"
+docker run --rm -v "$PROJECT_ROOT:/workspace" -w /workspace -e PYTHONPATH=/workspace/python_gen cel-conformance-builder:latest sh -c "mkdir -p dist/tests && python3 scripts/convert_textproto.py vendor/cel-spec/tests/simple/testdata/ --batch -o dist/tests/"
 
 # Update package.json version to match CEL spec version
 echo "🔄 Updating package version to match CEL spec..."
